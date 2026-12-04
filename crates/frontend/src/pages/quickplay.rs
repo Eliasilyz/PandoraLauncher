@@ -236,10 +236,11 @@ impl RenderOnce for Preset {
             .rounded(cx.theme().radius)
             .when_else(selected, |this| {
                 this.border_color(cx.theme().success.mix_oklab(transparent_white(), 0.4))
-                    .bg(cx.theme().tokens.success.background.opacity(0.1))
+                    .bg(cx.theme().background.mix_oklab(cx.theme().success, 0.9))
                     .text_color(cx.theme().success)
             }, |this| {
-                this.border_color(cx.theme().border)
+                this.bg(cx.theme().background)
+                    .border_color(cx.theme().border)
                     .hover(|style| style.bg(cx.theme().input.mix_oklab(cx.theme().transparent, 0.5)))
             })
             .text_xl()

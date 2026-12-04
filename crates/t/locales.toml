@@ -4510,6 +4510,18 @@ en = "Font size (8 to 32)"
 tr = "Yazı tipi boyutu (8 ile 32 arasında)"
 ru = "Размер шрифта (от 8 до 32)"
 hu = "Betűméret (8-tól 32-ig)"
+[settings.appearance.theme.background_image]
+en = "Background image"
+[settings.appearance.theme.background_image_desc]
+en = "Custom background image for the launcher"
+[settings.appearance.theme.select_background_image]
+en = "Select background image"
+[settings.appearance.theme.clear_background_image]
+en = "Clear background image"
+[settings.appearance.theme.background_image_opacity]
+en = "Background image opacity"
+[settings.appearance.theme.background_image_opacity_desc]
+en = "Opacity of the background image"
 [settings.appearance.window]
 en = "Window"
 tr = "Pencere"

@@ -533,6 +533,7 @@ impl Render for InstanceContentSubpage {
                     this.install_paths(paths.paths(), window, cx);
                 }))
                 .size_full()
+                .bg(theme.background)
                 .border_1()
                 .rounded(theme.radius)
                 .border_color(theme.border)

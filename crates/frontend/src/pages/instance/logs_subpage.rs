@@ -166,6 +166,7 @@ impl Render for InstanceLogsSubpage {
 
         let mut content = div()
             .size_full()
+            .bg(theme.background)
             .border_1()
             .rounded(theme.radius)
             .border_color(theme.border);

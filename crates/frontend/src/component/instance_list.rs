@@ -278,6 +278,7 @@ impl InstanceList {
             .gap_2()
             .w_full()
             .min_w_64()
+            .bg(theme.background)
             .border_1()
             .border_color(theme.border)
             .rounded(theme.radius_lg)

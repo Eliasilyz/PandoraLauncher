@@ -1,9 +1,9 @@
 use std::rc::Rc;
 
-use gpui::*;
-use gpui_component::{ActiveTheme, ThemeRegistry, button::{Button, ButtonVariants}, select::{Select, SelectEvent}};
+use gpui::{*, prelude::*};
+use gpui_component::{ActiveTheme, ThemeRegistry, button::{Button, ButtonVariants}, h_flex, select::{Select, SelectEvent}, slider::{Slider, SliderEvent, SliderState}};
 
-use crate::{component::named_dropdown::{DropdownName, NamedDropdownItem, SearchableNamedDropdown}, entity::DataEntities, icon::PandoraIcon, interface_config::InterfaceConfig, settings::{SettingGroup, SettingItem, SettingItemWidget, SettingPage}};
+use crate::{component::{named_dropdown::{DropdownName, NamedDropdownItem, SearchableNamedDropdown}, path_label::PathLabel}, entity::DataEntities, icon::PandoraIcon, interface_config::InterfaceConfig, settings::{SettingGroup, SettingItem, SettingItemWidget, SettingPage}};
 
 pub(super) fn create_page(data: &DataEntities, window: &mut Window, cx: &mut App) -> SettingPage {
     SettingPage {
@@ -52,6 +52,18 @@ pub(super) fn create_page(data: &DataEntities, window: &mut Window, cx: &mut App
                             min: Some(8),
                             max: Some(32),
                         },
+                        ..Default::default()
+                    },
+                    SettingItem {
+                        title: t::settings::appearance::theme::background_image,
+                        description: t::settings::appearance::theme::background_image_desc,
+                        widget: create_background_image_widget(),
+                        ..Default::default()
+                    },
+                    SettingItem {
+                        title: t::settings::appearance::theme::background_image_opacity,
+                        description: t::settings::appearance::theme::background_image_opacity_desc,
+                        widget: create_background_opacity_slider(cx),
                         ..Default::default()
                     },
                 ].into(),
@@ -150,5 +162,72 @@ fn create_font_dropdown(window: &mut Window, cx: &mut App) -> SettingItemWidget 
 
     SettingItemWidget::Any(Rc::new(move |_, _| {
         Select::new(&dropdown).menu_width(px(200.0)).into_any_element()
+    }))
+}
+
+fn create_background_image_widget() -> SettingItemWidget {
+    SettingItemWidget::Any(Rc::new(|_, cx| {
+        let background_image = InterfaceConfig::get(cx).background_image.clone();
+        let path_label = background_image.as_ref().map(|path| PathLabel::new(path.clone(), false));
+
+        h_flex()
+            .gap_2()
+            .items_center()
+            .min_w_0()
+            .child(
+                PathLabel::button_opt(&path_label, "select-background-image")
+                    .max_w(px(240.0))
+                    .min_w_0()
+                    .flex_shrink(1.0)
+                    .on_click(cx.listener(|root, _, window, cx| {
+                        root.select_file(t::settings::appearance::theme::select_background_image(), |_, path, cx| {
+                            if let Some(path) = path {
+                                InterfaceConfig::get_mut(cx).background_image = Some(path);
+                                cx.refresh_windows();
+                            }
+                        }, window, cx);
+                    }))
+            )
+            .when(background_image.is_some(), |this| {
+                this.child(
+                    Button::new("clear-background-image")
+                        .danger()
+                        .icon(PandoraIcon::Trash2)
+                        .tooltip(t::settings::appearance::theme::clear_background_image())
+                        .on_click(|_, _, cx| {
+                            InterfaceConfig::get_mut(cx).background_image = None;
+                            cx.refresh_windows();
+                        })
+                )
+            })
+            .into_any_element()
+    }))
+}
+
+fn create_background_opacity_slider(cx: &mut App) -> SettingItemWidget {
+    let initial = (InterfaceConfig::get(cx).background_image_opacity * 100.0).round().clamp(0.0, 100.0);
+    let slider_state = cx.new(|_| {
+        SliderState::new().min(0.0).max(100.0).step(1.0).default_value(initial)
+    });
+
+    cx.subscribe(&slider_state, |_, event: &SliderEvent, cx| {
+        let SliderEvent::Change(change) = event else {
+            return;
+        };
+        InterfaceConfig::get_mut(cx).background_image_opacity = (change.start() / 100.0).clamp(0.0, 1.0);
+        cx.refresh_windows();
+    }).detach();
+
+    SettingItemWidget::Any(Rc::new(move |_, cx| {
+        let opacity_pct = (InterfaceConfig::get(cx).background_image_opacity * 100.0).round() as i32;
+        h_flex()
+            .w(px(220.0))
+            .max_w_full()
+            .gap_2()
+            .px_3()
+            .items_center()
+            .child(Slider::new(&slider_state))
+            .child(div().w(px(42.0)).text_sm().text_right().child(format!("{opacity_pct}%")))
+            .into_any_element()
     }))
 }

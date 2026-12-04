@@ -78,12 +78,31 @@ impl Render for LauncherRoot {
 
         Theme::global_mut(cx).sheet.margin_top = Pixels::ZERO;
 
+        let config = InterfaceConfig::get(cx);
+        let background_image = config.background_image.clone();
+        let background_image_opacity = config.background_image_opacity.clamp(0.0, 1.0);
+
         let sheet_layer = Root::render_sheet_layer(window, cx);
         let dialog_layer = Root::render_dialog_layer(window, cx);
         let notification_layer = Root::render_notification_layer(window, cx);
 
         v_flex()
             .size_full()
+            .when_some(background_image, |this, path| {
+                this.child(
+                    div()
+                        .absolute()
+                        .inset_0()
+                        .overflow_hidden()
+                        .child(
+                            gpui::img(path)
+                                .size_full()
+                                .object_fit(ObjectFit::Cover)
+                                .opacity(background_image_opacity)
+                                .with_fallback(|| div().into_any_element()),
+                        ),
+                )
+            })
             .child(self.ui.clone())
             .children(sheet_layer)
             .children(dialog_layer)

@@ -157,6 +157,7 @@ impl Render for ImportPage {
 
             let mut import_box = v_flex()
                 .w_full()
+                .bg(cx.theme().background)
                 .border_1()
                 .gap_2()
                 .p_2()

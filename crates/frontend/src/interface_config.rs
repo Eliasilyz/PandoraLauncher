@@ -29,6 +29,10 @@ pub struct InterfaceConfig {
     pub font_family: Option<SharedString>,
     #[serde(default, skip_serializing_if = "schema::skip_if_none", deserialize_with = "schema::try_deserialize")]
     pub font_size: Option<i32>,
+    #[serde(default, skip_serializing_if = "schema::skip_if_none", deserialize_with = "schema::try_deserialize")]
+    pub background_image: Option<Arc<Path>>,
+    #[serde(default = "default_background_image_opacity", deserialize_with = "schema::try_deserialize")]
+    pub background_image_opacity: f32,
 
     // Window state
     #[serde(default, deserialize_with = "schema::try_deserialize")]
@@ -250,6 +254,10 @@ pub enum PreferredAddContentSource {
     File,
 }
 
+fn default_background_image_opacity() -> f32 {
+    1.0
+}
+
 fn default_zoom() -> i32 {
     100
 }
@@ -269,6 +277,8 @@ impl Default for InterfaceConfig {
             active_theme: Default::default(),
             font_family: None,
             font_size: None,
+            background_image: None,
+            background_image_opacity: default_background_image_opacity(),
             main_window_bounds: Default::default(),
             main_page: Default::default(),
             page_path: Default::default(),

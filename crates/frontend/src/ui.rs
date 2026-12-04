@@ -124,6 +124,7 @@ impl LauncherPage {
         };
 
         let config = InterfaceConfig::get(cx);
+        let content_bg = config.background_image.is_some().then(|| cx.theme().background.opacity(0.45));
         let page_path = PagePath::new(ui.data.clone(), config.main_page.clone(), config.page_path.clone());
         let title_bar = MainTitleBar {
             page_path,
@@ -135,6 +136,7 @@ impl LauncherPage {
         if scrollable {
             v_flex()
                 .size_full()
+                .when_some(content_bg, |this, bg| this.bg(bg))
                 .child(title_bar)
                 .child(div().flex_1().overflow_hidden().child(
                     v_flex().size_full().overflow_y_scrollbar().child(page),
@@ -142,6 +144,7 @@ impl LauncherPage {
         } else {
             v_flex()
                 .size_full()
+                .when_some(content_bg, |this, bg| this.bg(bg))
                 .child(title_bar)
                 .child(page)
         }
@@ -440,9 +443,16 @@ impl Render for LauncherUI {
             }
         }
 
-        let (page_type, show_skins, iconized_sidebar, show_sidebar_icons, show_quickplay_page) = {
+        let (page_type, show_skins, iconized_sidebar, show_sidebar_icons, show_quickplay_page, has_background_image) = {
             let config = InterfaceConfig::get(cx);
-            (config.main_page.clone(), !config.hide_skins, config.sidebar_width == ICONIZED_SIDEBAR_WIDTH, config.show_sidebar_icons, config.show_quickplay_page)
+            (
+                config.main_page.clone(),
+                !config.hide_skins,
+                config.sidebar_width == ICONIZED_SIDEBAR_WIDTH,
+                config.show_sidebar_icons,
+                config.show_quickplay_page,
+                config.background_image.is_some(),
+            )
         };
 
         let page_groups: &[(&'static str, &[(bool, &'static str, PandoraIcon, PageType)])] = &[
@@ -768,11 +778,16 @@ impl Render for LauncherUI {
             .child(bug_report_button)
             .when(!discord_invite.is_empty(), |this| this.child(discord_button));
         let footer = v_flex().pb_2().px_2().items_center().min_w_full().max_w_full().w_full().child(footer_buttons).child(account_button);
+        let sidebar_bg = if has_background_image {
+            cx.theme().sidebar.opacity(0.75)
+        } else {
+            cx.theme().sidebar
+        };
         let sidebar = v_flex()
             .size_full()
             .min_size_full()
             .max_size_full()
-            .bg(cx.theme().sidebar)
+            .bg(sidebar_bg)
             .text_color(cx.theme().sidebar_foreground)
             .child(header)
             .child(sidebar_pages)
