@@ -1,37 +1,12 @@
-/// Discord Rich Presence via the local IPC protocol.
-///
-/// Discord exposes a local IPC endpoint (a named pipe on Windows, a Unix
-/// domain socket on Linux/macOS).  The wire format is simple:
-///   - 8-byte little-endian header:  [op: u32][len: u32]
-///   - `len` bytes of UTF-8 JSON payload
-///
-/// Op codes:
-///   0 = Handshake
-///   1 = Frame (normal message)
-///   2 = Close
-///   3 = Ping
-///   4 = Pong
-///
-/// After the handshake Discord replies with READY.  We then send a
-/// SET_ACTIVITY command on every update and a CLOSE when we are done.
-///
-/// This module is intentionally kept dependency-free (uses only std + serde_json
-/// which is already in the workspace).
-
 use std::{
     io::{Read, Write},
     sync::{Arc, Mutex},
     time::{SystemTime, UNIX_EPOCH},
 };
 
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
-// ── Minecraft's official Discord application-id ──────────────────────────────
-// This is the registered application-id used by Discord to detect and display Minecraft,
-// so Discord will show the original Minecraft game icon and "Playing Minecraft" text.
 const MINECRAFT_APP_ID: u64 = 1402418491272986635;
-
-// ── Wire helpers ──────────────────────────────────────────────────────────────
 
 #[cfg(windows)]
 mod pipe {
@@ -44,16 +19,10 @@ mod pipe {
 
     impl DiscordPipe {
         pub fn connect() -> Option<Self> {
-            // Discord creates pipes \\.\\pipe\\discord-ipc-{0..9}
             for i in 0..10u32 {
                 let path = format!(r"\\.\pipe\discord-ipc-{}", i);
-                match OpenOptions::new()
-                    .read(true)
-                    .write(true)
-                    .open(&path)
-                {
-                    Ok(f) => return Some(Self(f)),
-                    Err(_) => continue,
+                if let Ok(f) = OpenOptions::new().read(true).write(true).open(&path) {
+                    return Some(Self(f));
                 }
             }
             None
@@ -70,6 +39,7 @@ mod pipe {
         fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
             self.0.write(buf)
         }
+
         fn flush(&mut self) -> io::Result<()> {
             self.0.flush()
         }
@@ -88,7 +58,6 @@ mod pipe {
 
     impl DiscordPipe {
         pub fn connect() -> Option<Self> {
-            // Try XDG_RUNTIME_DIR, TMPDIR, TMP, TEMP, /tmp
             let runtime = env::var("XDG_RUNTIME_DIR")
                 .or_else(|_| env::var("TMPDIR"))
                 .or_else(|_| env::var("TMP"))
@@ -97,9 +66,8 @@ mod pipe {
 
             for i in 0..10u32 {
                 let path = format!("{}/discord-ipc-{}", runtime, i);
-                match UnixStream::connect(&path) {
-                    Ok(s) => return Some(Self(s)),
-                    Err(_) => continue,
+                if let Ok(s) = UnixStream::connect(&path) {
+                    return Some(Self(s));
                 }
             }
             None
@@ -116,6 +84,7 @@ mod pipe {
         fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
             self.0.write(buf)
         }
+
         fn flush(&mut self) -> io::Result<()> {
             self.0.flush()
         }
@@ -144,6 +113,7 @@ mod pipe {
         fn write(&mut self, _: &[u8]) -> io::Result<usize> {
             Err(io::Error::new(io::ErrorKind::Unsupported, "not supported"))
         }
+
         fn flush(&mut self) -> io::Result<()> {
             Ok(())
         }
@@ -175,43 +145,38 @@ fn read_packet(pipe: &mut DiscordPipe) -> std::io::Result<(u32, Value)> {
     Ok((op, val))
 }
 
-// ── Public API ────────────────────────────────────────────────────────────────
+struct RpcState {
+    pipe: Option<DiscordPipe>,
+    pid: u32,
+}
 
-/// A live Discord RPC connection.  Drop to clear the activity and close.
 pub struct DiscordRpc {
-    inner: Arc<Mutex<Option<DiscordPipe>>>,
+    inner: Arc<Mutex<RpcState>>,
 }
 
 impl DiscordRpc {
-    /// Connect to Discord and perform the handshake.
-    /// Returns `None` if Discord is not running or the handshake fails.
     pub fn connect() -> Option<Self> {
         let mut pipe = DiscordPipe::connect()?;
 
-        // Op 0 = Handshake
         let handshake = json!({ "v": 1, "client_id": MINECRAFT_APP_ID.to_string() }).to_string();
         write_packet(&mut pipe, 0, &handshake).ok()?;
 
-        // Expect READY response
         let (op, _body) = read_packet(&mut pipe).ok()?;
         if op != 1 {
-            // Not a Frame — something went wrong
             return None;
         }
 
-        log::info!("[DiscordRPC] Connected and handshake complete");
+        log::info!("Discord RPC connected");
 
         Some(Self {
-            inner: Arc::new(Mutex::new(Some(pipe))),
+            inner: Arc::new(Mutex::new(RpcState {
+                pipe: Some(pipe),
+                pid: std::process::id(),
+            })),
         })
     }
 
-    /// Update the "Playing Minecraft" activity shown in Discord.
-    ///
-    /// * `instance_name` — instance name shown as the detail line
-    /// * `mc_version`    — Minecraft version shown as the state line
-    /// * `game_pid`      — PID of the game process (javaw.exe), not the launcher
-    pub fn set_activity(&self, instance_name: &str, mc_version: &str, game_pid: u32) {
+    pub fn set_activity(&self, game_pid: u32) {
         let start_ts = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map(|d| d.as_secs())
@@ -219,20 +184,11 @@ impl DiscordRpc {
 
         let pid = if game_pid > 0 { game_pid } else { std::process::id() };
 
-        // Build the SET_ACTIVITY command payload.
-        // We mirror what the official Minecraft launcher sends so Discord
-        // recognises the game and shows the Minecraft art / icon.
         let payload = json!({
             "cmd": "SET_ACTIVITY",
             "args": {
                 "pid": pid,
                 "activity": {
-                    "details": format!("Playing {}", instance_name),
-                    "state": format!("Minecraft {}", mc_version),
-                    "assets": {
-                        "large_image": "minecraft",
-                        "large_text": "Minecraft"
-                    },
                     "timestamps": {
                         "start": start_ts
                     },
@@ -244,48 +200,42 @@ impl DiscordRpc {
         .to_string();
 
         let mut guard = self.inner.lock().unwrap();
-        if let Some(pipe) = guard.as_mut() {
+        guard.pid = pid;
+        if let Some(pipe) = guard.pipe.as_mut() {
             if let Err(e) = write_packet(pipe, 1, &payload) {
-                log::warn!("[DiscordRPC] Failed to set activity: {:?}", e);
-                // The connection is broken — drop it so the next tick won't retry
-                *guard = None;
+                log::warn!("Failed to set Discord RPC activity: {:?}", e);
+                guard.pipe = None;
             } else {
-                // Drain any reply (non-blocking best-effort)
-                // We don't need to do anything with it.
                 let _ = read_packet(pipe);
             }
         }
     }
 
-    /// Clear the activity and send CLOSE.
-    fn close_inner(pipe: &mut DiscordPipe) {
+    fn close_inner(pipe: &mut DiscordPipe, pid: u32) {
         let clear = json!({
             "cmd": "SET_ACTIVITY",
-            "args": { "pid": std::process::id(), "activity": null },
+            "args": { "pid": pid, "activity": null },
             "nonce": uuid_nonce()
         })
         .to_string();
         let _ = write_packet(pipe, 1, &clear);
-        let _ = write_packet(pipe, 2, "{}"); // Op 2 = Close
+        let _ = write_packet(pipe, 2, "{}");
     }
 }
 
 impl Drop for DiscordRpc {
     fn drop(&mut self) {
         let mut guard = self.inner.lock().unwrap();
-        if let Some(ref mut pipe) = *guard {
-            Self::close_inner(pipe);
+        let pid = guard.pid;
+        if let Some(ref mut pipe) = guard.pipe {
+            Self::close_inner(pipe, pid);
         }
-        *guard = None;
-        log::info!("[DiscordRPC] Connection closed");
+        guard.pipe = None;
+        log::info!("Discord RPC connection closed");
     }
 }
 
-// ── Helpers ───────────────────────────────────────────────────────────────────
-
-/// Generate a simple string nonce for Discord RPC messages.
 fn uuid_nonce() -> String {
-    use std::time::{SystemTime, UNIX_EPOCH};
     let ts = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_nanos())
@@ -293,40 +243,24 @@ fn uuid_nonce() -> String {
     format!("pandora-{}", ts)
 }
 
-// ── Manager ───────────────────────────────────────────────────────────────────
-
-/// Per-backend Discord RPC manager.
-/// Keeps at most one live connection and reconnects lazily on the next
-/// game launch if Discord was not running before.
+#[derive(Default)]
 pub struct DiscordRpcManager {
     connection: Mutex<Option<DiscordRpc>>,
 }
 
-impl Default for DiscordRpcManager {
-    fn default() -> Self {
-        Self {
-            connection: Mutex::new(None),
-        }
-    }
-}
-
 impl DiscordRpcManager {
-    /// Call this when a Minecraft instance starts.
-    pub fn on_game_started(&self, instance_name: &str, mc_version: &str, game_pid: u32) {
+    pub fn on_game_started(&self, game_pid: u32) {
         let mut guard = self.connection.lock().unwrap();
-        // Try to (re-)connect if we don't have a live connection
         if guard.is_none() {
             *guard = DiscordRpc::connect();
         }
         if let Some(rpc) = guard.as_ref() {
-            rpc.set_activity(instance_name, mc_version, game_pid);
+            rpc.set_activity(game_pid);
         }
     }
 
-    /// Call this when all Minecraft instances have stopped.
     pub fn on_all_games_stopped(&self) {
         let mut guard = self.connection.lock().unwrap();
-        // Drop the connection — the Drop impl sends CLOSE + clears the activity
         *guard = None;
     }
 }

@@ -574,7 +574,6 @@ impl BackendState {
 
         self.quit_coordinator.set_can_quit(!any_process_alive);
 
-        // Clear Discord Rich Presence when no games are running.
         if !any_process_alive {
             self.discord_rpc.on_all_games_stopped();
         }

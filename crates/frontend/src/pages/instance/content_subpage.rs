@@ -344,7 +344,6 @@ impl Render for InstanceContentSubpage {
                         .dropdown_menu(move |menu, _window, _| {
                             let mut m = menu;
                             if let Some(ref profiles) = profiles_opt {
-                                // Option to clear/deactivate active profile
                                 let bh = backend_handle.clone();
                                 let none_item = PopupMenuItem::new("No Profile (All)")
                                     .on_click(move |_, _, _| {
@@ -374,7 +373,6 @@ impl Render for InstanceContentSubpage {
                                 }
                             }
 
-                            // Action: Save current mods state as a new profile
                             let bh_save = backend_handle.clone();
                             let content_clone = content_opt.clone();
                             let profiles_for_save = profiles_opt.clone();
@@ -404,7 +402,6 @@ impl Render for InstanceContentSubpage {
                                 });
                             m = m.item(save_item);
 
-                            // Action: Delete active profile if any
                             if let Some(active_id) = profiles_opt.as_ref().and_then(|p| p.active_profile) {
                                 let bh_del = backend_handle.clone();
                                 let del_item = PopupMenuItem::new("- Delete current profile")

@@ -335,33 +335,23 @@ pub enum MessageToBackend {
         instance_id: InstanceID,
         group: Arc<str>
     },
-    // ── Mod profiles ─────────────────────────────────────────────────────────
-    /// Load (or reload) the mod profiles for an instance.
     RequestLoadModProfiles {
         id: InstanceID,
     },
-    /// Create a new named profile from the current enabled/disabled state of
-    /// mods in the instance.  `disabled_mods` lists the stem filenames of mods
-    /// that should be **disabled** in this profile.
     CreateModProfile {
         id: InstanceID,
         name: Arc<str>,
         disabled_mods: std::collections::BTreeSet<Arc<str>>,
     },
-    /// Delete a profile by id.
     DeleteModProfile {
         id: InstanceID,
         profile_id: ModProfileId,
     },
-    /// Rename an existing profile.
     RenameModProfile {
         id: InstanceID,
         profile_id: ModProfileId,
         name: Arc<str>,
     },
-    /// Activate a profile: applies the disabled-mod set to disk by toggling
-    /// `.jar` ↔ `.jar.disabled` as needed, then sets `active_profile`.
-    /// Pass `None` to deactivate all profiles (restore to raw disk state).
     ActivateModProfile {
         id: InstanceID,
         profile_id: Option<ModProfileId>,
@@ -441,8 +431,6 @@ pub enum MessageToFrontend {
     ManualCurseforgeDownloadsRequired {
         request: ManualCurseforgeDownloadRequest,
     },
-    /// Sent whenever the mod profiles for an instance change (after create,
-    /// delete, rename, or activate).
     ModProfilesUpdated {
         id: InstanceID,
         profiles: ModProfiles,
